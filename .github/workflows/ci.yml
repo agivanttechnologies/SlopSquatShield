@@ -145,15 +145,15 @@ jobs:
         working-directory: project
         run: |
           call slopsquatshield --version > version.txt 2>&1
-          echo %errorlevel%> version.code
+          (echo %errorlevel%)> version.code
           call slopsquatshield doctor > doctor.txt 2>&1
-          echo %errorlevel%> doctor.code
+          (echo %errorlevel%)> doctor.code
           call slopsquatshield scan . > scan.txt 2>&1
-          echo %errorlevel%> scan.code
+          (echo %errorlevel%)> scan.code
           call slopsquatshield npm --version > wrapper.txt 2>&1
-          echo %errorlevel%> wrapper.code
+          (echo %errorlevel%)> wrapper.code
           call slopsquatshield npm install zz-ghost-npm-93817 > blocked.txt 2>&1
-          echo %errorlevel%> blocked.code
+          (echo %errorlevel%)> blocked.code
           exit /b 0
       - name: Check the output and exit codes
         shell: bash
