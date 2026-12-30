@@ -5,7 +5,29 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  # Once, on Linux: formatting does not depend on the platform, and a Windows checkout has CRLF.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm rebuild @biomejs/biome --foreground-scripts
+      - run: npm run lint
+      # tsup and Vitest strip types without checking them.
+      - run: npm rebuild esbuild --foreground-scripts
+      - run: npm run build -w @slopsquatshield/core
+      - run: npx tsc --noEmit -p packages/core
+      - run: npx tsc --noEmit -p packages/cli
+      - run: npm run typecheck -w slopsquatshield-vscode
+
   build-and-test:
     strategy:
       fail-fast: false
@@ -14,8 +36,8 @@ jobs:
         node-version: [22.x, 24.x]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
@@ -35,8 +57,8 @@ jobs:
         node-version: [22.x, 24.x]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
@@ -54,8 +76,8 @@ jobs:
   vscode-extension:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24.x
           cache: npm
@@ -64,7 +86,7 @@ jobs:
       - run: npm run build
       - name: Package the .vsix (also proves the bundle ships without a native module)
         run: npm run package -w slopsquatshield-vscode
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: slopsquatshield-vscode-vsix
           path: packages/extension/slopsquatshield-vscode.vsix
@@ -83,8 +105,8 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24.x
           cache: npm
@@ -98,17 +120,70 @@ jobs:
       - name: Smoke test the packed package
         run: bash scripts/smoke-test-packed.sh "$RUNNER_TEMP"/pack/*slopsquatshield-*.tgz
 
+  # The PACKED package on native Windows, run from cmd.exe the way a user runs it. Every command must
+  # print something and exit with the documented code: a native-module crash would do neither.
+  windows-packed:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm rebuild @biomejs/biome esbuild --foreground-scripts
+      - run: npm run build
+      - name: Pack the CLI and install it globally
+        shell: bash
+        run: |
+          mkdir -p pack project
+          (cd packages/cli && npm pack --pack-destination ../../pack)
+          npm install --global ./pack/slopsquatshield-*.tgz
+          echo '{"name":"smoke","dependencies":{"zz-ghost-npm-93817":"1.0.0"}}' > project/package.json
+      - name: --version, doctor, scan and the install wrapper from cmd.exe
+        shell: cmd
+        working-directory: project
+        run: |
+          call slopsquatshield --version > version.txt 2>&1
+          (echo %errorlevel%)> version.code
+          call slopsquatshield doctor > doctor.txt 2>&1
+          (echo %errorlevel%)> doctor.code
+          call slopsquatshield scan . > scan.txt 2>&1
+          (echo %errorlevel%)> scan.code
+          call slopsquatshield npm --version > wrapper.txt 2>&1
+          (echo %errorlevel%)> wrapper.code
+          call slopsquatshield npm install zz-ghost-npm-93817 > blocked.txt 2>&1
+          (echo %errorlevel%)> blocked.code
+          exit /b 0
+      - name: Check the output and exit codes
+        shell: bash
+        working-directory: project
+        run: |
+          status=0
+          check() { # name, allowed exit codes, text that must appear
+            code=$(tr -d '[:space:]' < "$1.code")
+            echo "--- $1 (exit $code)"; cat "$1.txt"
+            [[ " $2 " == *" $code "* ]] || { echo "::error::$1 exited $code, expected one of: $2"; status=1; }
+            grep -qi -- "$3" "$1.txt" || { echo "::error::$1 did not print '$3'"; status=1; }
+          }
+          check version "0" "$(node -p "require('../packages/cli/package.json').version")"
+          check doctor "0 1" "launcher"
+          check scan "2" "zz-ghost-npm-93817"
+          check wrapper "0" "$(npm --version)"
+          check blocked "2" "zz-ghost-npm-93817"
+          exit $status
+
   # FR-20: the real pre-commit framework installs this repo's hook definition (language: node) and
   # only a BLOCK fails a commit.
   precommit-framework:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24.x
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: pip install pre-commit
