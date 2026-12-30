@@ -3,8 +3,7 @@
 #
 # Developer Certificate of Origin check: every commit in a pull request must carry a
 # "Signed-off-by:" line with its author's email (git commit -s). See CONTRIBUTING.md and DCO.txt.
-# Merge commits and GitHub bot commits (such as Changesets' "Version Packages" pull request) are
-# skipped. Make the "dco" job a required check on main.
+# Merge commits and GitHub bot commits are skipped. Make the "dco" job a required check on main.
 name: DCO
 
 on:
@@ -17,7 +16,7 @@ jobs:
   dco:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
